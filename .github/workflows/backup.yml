@@ -1,0 +1,36 @@
+name: Weekly GitHub backup
+
+on:
+  schedule:
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.BACKUP_GH_TOKEN }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      BUCKET: github-backups
+    steps:
+      - name: Mirror and package repos
+        run: |
+          set -euo pipefail
+          DATE=$(date +%F)
+          mkdir work && cd work
+          for name in bpflowtips csillagfogado cvdigital egyerintes budapestflow-static seohero-astro; do
+            git clone --mirror "https://x-access-token:${GH_TOKEN}@github.com/attilahofle/${name}.git" "$name.git"
+            git -C "$name.git" remote set-url origin "https://github.com/attilahofle/${name}.git"
+            tar -czf "${name}-${DATE}.tar.gz" "$name.git"
+            rm -rf "$name.git"
+          done
+
+      - name: Upload to R2
+        run: |
+          DATE=$(date +%F)
+          aws s3 cp work "s3://${BUCKET}/${DATE}/" --recursive \
+            --exclude "*" --include "*.tar.gz" \
+            --endpoint-url "$R2_ENDPOINT"
