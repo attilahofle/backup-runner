@@ -10,13 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.BACKUP_GH_TOKEN }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: auto
-      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
-      BUCKET: github-backups
     steps:
       - name: Mirror and package repos
+        id: mirror
         run: |
           set -euo pipefail
           DATE=$(date +%F)
@@ -28,9 +24,26 @@ jobs:
             rm -rf "$name.git"
           done
 
-      - name: Upload to R2
+      - name: Upload to Cloudflare R2
+        if: ${{ always() && steps.mirror.outcome == 'success' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
         run: |
           DATE=$(date +%F)
-          aws s3 cp work "s3://${BUCKET}/${DATE}/" --recursive \
+          aws s3 cp work "s3://github-backups/${DATE}/" --recursive \
             --exclude "*" --include "*.tar.gz" \
-            --endpoint-url "$R2_ENDPOINT"
+            --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com"
+
+      - name: Upload to Amazon S3
+        if: ${{ always() && steps.mirror.outcome == 'success' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: eu-north-1
+        run: |
+          DATE=$(date +%F)
+          aws s3 cp work "s3://attila-github-backups/${DATE}/" --recursive \
+            --exclude "*" --include "*.tar.gz" \
+            --storage-class STANDARD_IA
