@@ -17,7 +17,7 @@ jobs:
           set -euo pipefail
           DATE=$(date +%F)
           mkdir work && cd work
-          for name in bpflowtips csillagfogado cvdigital egyerintes seohero-astro; do
+          for name in bpflowtips csillagfogado cvdigital egyerintes seohero-astro bpflow-astro; do
             git clone --mirror "https://x-access-token:${GH_TOKEN}@github.com/attilahofle/${name}.git" "$name.git"
             git -C "$name.git" remote set-url origin "https://github.com/attilahofle/${name}.git"
             tar -czf "${name}-${DATE}.tar.gz" "$name.git"
